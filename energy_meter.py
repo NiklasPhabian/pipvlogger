@@ -1,7 +1,10 @@
 import kasa
 import datetime
 import asyncio
+import logging
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 class KasaEnergyMeter:
@@ -58,6 +61,14 @@ class KasaEnergyMeter:
             await self.reconnect()
 
             return await self.get_power_unsafe()
+
+    async def get_power_or_none(self):
+        """Like get_power(), but returns None instead of raising so one bad meter can't crash the loop."""
+        try:
+            return await self.get_power()
+        except Exception as e:
+            logger.warning("Failed to read Kasa meter %s: %s: %s", self.host, type(e).__name__, e)
+            return None
 
     async def disconnect(self) -> None:
         """Disconnect and release kasa device network resources."""

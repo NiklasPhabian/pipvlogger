@@ -62,9 +62,9 @@ async def main(interactive=False) -> None:
             now = datetime.datetime.now(timezone)
             timestamp = now.isoformat()
 
-            power_pv = await meter_pv.get_power()
-            power_fridge = await meter_fridge.get_power()
-            power_dishwasher = await meter_dishwasher.get_power()
+            power_pv = await meter_pv.get_power_or_none()
+            power_fridge = await meter_fridge.get_power_or_none()
+            power_dishwasher = await meter_dishwasher.get_power_or_none()
             temperature = temp_sensor.get_temp()
 
             row = {
