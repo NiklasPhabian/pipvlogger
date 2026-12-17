@@ -231,6 +231,23 @@ Then edit `config_haslach.ini` (or update service/entrypoint to use your chosen 
 - `[modbus_controller] port` (usually `/dev/ttyUSB0`)
 - `[modbus_slave_addresses]`
 
+To enable both Shelly plugs, add this section to `config_haslach.ini`, replacing
+`A.B.C` with the actual subnet:
+
+```ini
+[shelly_haslach]
+circulation_pump_host=A.B.C.166
+blower_host=A.B.C.168
+```
+
+Haslach polls both plugs each loop and logs active power in watts on the existing
+logging schedule. The circulation pump is not switched. The Waveshare ESP32
+blower and the Shelly blower are both commanded on when the FHS280 reports that
+the heat pump compressor is running, and off otherwise. Waveshare relay feedback
+is logged but does not control the Shelly. Startup adds `power_circulation_pump`
+and `power_blower` to the existing table. Older rows and unavailable readings
+have `NULL` in the corresponding columns.
+
 ### Bishop profile
 
 ```bash

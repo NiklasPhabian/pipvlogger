@@ -6,9 +6,13 @@ and retrieving live power/energy measurements.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict
 
 import requests
+
+
+logger = logging.getLogger(__name__)
 
 
 class ShellyPlugMGen3:
@@ -53,7 +57,24 @@ class ShellyPlugMGen3:
     def read_power_watts(self) -> float:
         """Read current active power in watts."""
         status = self.get_meter_status()
-        return float(status.get("apower", 0.0))
+        return float(status["apower"])
+
+    def poll_power_watts(self, *, output: bool | None = None) -> float | None:
+        """Optionally switch the output, then read watts; return None if the reading fails."""
+        if output is not None:
+            try:
+                if output:
+                    self.turn_on()
+                else:
+                    self.turn_off()
+            except requests.exceptions.RequestException as exc:
+                logger.warning("Shelly %s: could not set output: %s", self.host, exc)
+
+        try:
+            return self.read_power_watts()
+        except (requests.exceptions.RequestException, KeyError, TypeError, ValueError) as exc:
+            logger.warning("Shelly %s: could not read active power: %s", self.host, exc)
+            return None
 
     def read_energy_wh(self) -> float:
         """Read accumulated active energy in Wh."""

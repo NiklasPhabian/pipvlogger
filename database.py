@@ -58,13 +58,24 @@ class SQLiteTable:
         self.columns = list(columns)
         self.column_types = column_types or {}
 
-    def create_if_not_exists(self) -> None:
+    def create_if_not_exists(self, *, add_missing_columns: bool = False) -> None:
+        """Create the table, optionally adding missing columns to an existing one."""
         def _col_type(col: str) -> str:
             return self.column_types.get(col, "REAL")
         columns_def = ", ".join(f"{col} {_col_type(col)}" for col in self.columns)
         create_sql = f"CREATE TABLE IF NOT EXISTS {self.name} (timestamp TEXT PRIMARY KEY, {columns_def})"
-        self.database.conn.execute(create_sql)
-        self.database.conn.commit()
+        conn = self.database.conn
+        with conn:
+            if add_missing_columns:
+                conn.execute("BEGIN IMMEDIATE")
+            conn.execute(create_sql)
+            if add_missing_columns:
+                existing = {row[0].lower() for row in conn.execute(
+                    "SELECT name FROM pragma_table_info(?)", (self.name,)
+                )}
+                for col in self.columns:
+                    if col.lower() not in existing:
+                        conn.execute(f"ALTER TABLE {self.name} ADD COLUMN {col} {_col_type(col)}")
 
     def insert_row(self, row: Dict[str, object]) -> None:
         columns = ", ".join(row.keys())

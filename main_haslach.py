@@ -6,6 +6,7 @@ from relay import Relay
 from display import Display
 from database import SQLiteDatabase, SQLiteTable
 from dateutil import tz
+from shelly_plug_m_gen3 import ShellyPlugMGen3
 from temperature_sensor import TemperatureSensor
 import datetime
 import modbus.transport
@@ -49,6 +50,7 @@ columns = [
     'temperature_sht', 'humidity_sht',
     'fhs280_t1', 'fhs280_t2', 'fhs280_compressor', 'fhs280_elpatron',
     'controller_state', 'fan_relay_state',
+    'power_circulation_pump', 'power_blower',
 ]
 
 # Meter
@@ -87,6 +89,14 @@ async def main(interactive=False):
 
     power_meter = EcoTracker(host=meter_host)
 
+    shelly_config = config.config.get('shelly_haslach')
+    if shelly_config is None:
+        print("[warn] Missing [shelly_haslach] config; Shelly plugs will not be polled or controlled")
+        circulation_pump = blower = None
+    else:
+        circulation_pump = ShellyPlugMGen3(host=shelly_config['circulation_pump_host'])
+        blower = ShellyPlugMGen3(host=shelly_config['blower_host'])
+
     temperature_sensor_blue = TemperatureSensor(serial=probe_id_blue)
     temperature_sensor_black = TemperatureSensor(serial=probe_id_black)
     temperature_sensor_white = TemperatureSensor(serial=probe_id_white)
@@ -106,7 +116,7 @@ async def main(interactive=False):
     database = SQLiteDatabase(db_path=db_path)
     table = SQLiteTable(database=database, name=table_name, columns=columns,
                        column_types={'controller_state': 'TEXT'})
-    table.create_if_not_exists()
+    table.create_if_not_exists(add_missing_columns=True)
 
     plotter = Plotter(table)
 
@@ -172,12 +182,16 @@ async def main(interactive=False):
                 safe(smartgrid_relay.turn_off)
                 safe(fhs280.set_solacel_off)
 
-            if fhs280_compressor:
-                safe(fan_relay.turn_on)
-            else:
-                safe(fan_relay.turn_off)
-
+            blowers_on = bool(fhs280_compressor)
+            safe(fan_relay.set_relay, blowers_on)
             fan_relay_state = safe(fan_relay.read_relay_state)
+
+            power_circulation_pump = power_blower = None
+            if circulation_pump is not None and blower is not None:
+                power_circulation_pump, power_blower = await asyncio.gather(
+                    asyncio.to_thread(circulation_pump.poll_power_watts),
+                    asyncio.to_thread(blower.poll_power_watts, output=blowers_on),
+                )
 
             row = {
                 "timestamp": timestamp,
@@ -200,6 +214,8 @@ async def main(interactive=False):
                 "fhs280_compressor": fhs280_compressor,
                 "fhs280_elpatron": fhs280_elpatron,
                 "fan_relay_state": fan_relay_state,
+                "power_circulation_pump": power_circulation_pump,
+                "power_blower": power_blower,
             }
 
             interval_elapsed = (now - last_log) >= LOG_INTERVAL
