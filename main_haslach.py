@@ -56,6 +56,10 @@ columns = [
 # Meter
 meter_host = config['ecotracker']['host']
 
+# Shelly plugs
+circulation_pump_host = config['shelly_haslach']['circulation_pump_host']
+blower_host = config['shelly_haslach']['blower_host']
+
 # Modbus
 modbus_controler1_port = config['modbus_controller']['port']
 slave_address_sht20 = config['modbus_slave_addresses']['sht20']
@@ -89,13 +93,8 @@ async def main(interactive=False):
 
     power_meter = EcoTracker(host=meter_host)
 
-    shelly_config = config.config.get('shelly_haslach')
-    if shelly_config is None:
-        print("[warn] Missing [shelly_haslach] config; Shelly plugs will not be polled or controlled")
-        circulation_pump = blower = None
-    else:
-        circulation_pump = ShellyPlugMGen3(host=shelly_config['circulation_pump_host'])
-        blower = ShellyPlugMGen3(host=shelly_config['blower_host'])
+    circulation_pump = ShellyPlugMGen3(host=circulation_pump_host)
+    blower = ShellyPlugMGen3(host=blower_host)
 
     temperature_sensor_blue = TemperatureSensor(serial=probe_id_blue)
     temperature_sensor_black = TemperatureSensor(serial=probe_id_black)
@@ -186,12 +185,10 @@ async def main(interactive=False):
             safe(fan_relay.set_relay, blowers_on)
             fan_relay_state = safe(fan_relay.read_relay_state)
 
-            power_circulation_pump = power_blower = None
-            if circulation_pump is not None and blower is not None:
-                power_circulation_pump, power_blower = await asyncio.gather(
-                    asyncio.to_thread(circulation_pump.poll_power_watts),
-                    asyncio.to_thread(blower.poll_power_watts, output=blowers_on),
-                )
+            power_circulation_pump, power_blower = await asyncio.gather(
+                asyncio.to_thread(circulation_pump.poll_power_watts),
+                asyncio.to_thread(blower.poll_power_watts, output=blowers_on),
+            )
 
             row = {
                 "timestamp": timestamp,

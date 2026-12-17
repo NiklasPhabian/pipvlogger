@@ -231,7 +231,7 @@ Then edit `config_haslach.ini` (or update service/entrypoint to use your chosen 
 - `[modbus_controller] port` (usually `/dev/ttyUSB0`)
 - `[modbus_slave_addresses]`
 
-To enable both Shelly plugs, add this section to `config_haslach.ini`, replacing
+Add the required Shelly section to `config_haslach.ini`, replacing
 `A.B.C` with the actual subnet:
 
 ```ini
